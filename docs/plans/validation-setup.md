@@ -131,16 +131,18 @@ Already built in the working tree (eval ratchet, `S001-6`). This PR widens `S001
 
 ## V5: real-model eval gate
 
-- [ ] Depends on: V0. Needs your model path on the Mac.
-- [ ] Files: `core/llm/.../LiteRtLlm.kt` (sampler option), `tools/eval/**`, `metrics/eval-real.json` (new),
+- [x] Depends on: V0. Needs your model path on the Mac.
+- [x] Files: `core/llm/.../LiteRtLlm.kt` (sampler option), `tools/eval/**`, `metrics/eval-real.json` (new),
       `.agents/skills/eval/SKILL.md`, `AGENTS.md`.
-- [ ] Change: `LiteRtLlm` takes an optional sampler config. The app keeps today's default; the eval passes greedy
+- [x] Change: `LiteRtLlm` takes an optional sampler config. The app keeps today's default; the eval passes greedy
       (temperature 0, top-k 1). `-Preal` compares with `metrics/eval-real.json` and fails on a drop of more than
       one case's worth (1/cases), using the same ratchet and trailer as the fake baseline.
 - [ ] Result: prompt or retrieval changes get a real quality gate on the Mac. CI still runs only the fake eval.
 - [ ] Verify (live): two greedy runs on the same commit give identical metrics (proves repeatability first; if not,
       we revisit the tolerance with you). Then a planted prompt break fails the gate.
-- [ ] Perf: none; eval wall time is reported.
+      28 Nov 2026: two greedy runs gave identical metrics. The planted break does not fail: with gemma3-1b the
+      baseline's model-dependent metrics are already near 0, so no prompt change can drop more than 1/cases.
+- [x] Perf: none; eval wall time is reported (gemma3-1b int4, CPU, 20 cases: 22 to 31 min on the Mac).
 - [ ] Decision for you when it lands: the first `eval-real.json` numbers become the baseline.
 
 ## V6: instrumented journey on the Fairphone
