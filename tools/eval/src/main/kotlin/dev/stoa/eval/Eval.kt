@@ -189,22 +189,34 @@ fun main(args: Array<String>): Unit =
 
         val real = modelPath != null
         val report = tally.report(if (real) "real:${File(modelPath).name}" else "fake", cases.size)
-        val json = Json { prettyPrint = true }.encodeToString(Report.serializer(), report)
-        val out = if (real) "build/reports/eval-real.json" else "build/reports/eval.json"
-        File("build/reports").mkdirs()
-        File(out).writeText(json + "\n")
-        println(json)
-        println("wrote $out")
-        println("MVP target hit@8 >= $MIN_HIT_AT_8: ${if (report.retrievalHitAt8 >= MIN_HIT_AT_8) "ok" else "not yet"}")
-        val citationOk = report.citationAccuracy >= MIN_CITATION_ACCURACY
-        println("MVP target citation >= $MIN_CITATION_ACCURACY: ${if (citationOk) "ok" else "not yet"}")
-
-        val path = if (real) REAL_BASELINE else FAKE_BASELINE
-        val baseline = File(path).takeIf { it.exists() }?.let { Json.decodeFromString<Report>(it.readText()) }
-        val gate = compareWithBaseline(report, baseline, path, if (real) 1.0 / cases.size else 0.0)
-        gate.notes.forEach { println("NOTE: $it") }
-        // Both ratchets read only git history, so the fake run in CI also guards the real baseline.
-        val failures = gate.failures + ratchet(FAKE_BASELINE) + ratchet(REAL_BASELINE)
+        write(report, if (real) "build/reports/eval-real.json" else "build/reports/eval.json")
+        val failures = gate(report, if (real) REAL_BASELINE else FAKE_BASELINE, if (real) 1.0 / cases.size else 0.0)
         failures.forEach { System.err.println("FAIL: $it") }
         exitProcess(if (failures.isEmpty()) 0 else 1)
     }
+
+private fun write(
+    report: Report,
+    out: String,
+) {
+    val json = Json { prettyPrint = true }.encodeToString(Report.serializer(), report)
+    File(out).parentFile.mkdirs()
+    File(out).writeText(json + "\n")
+    println(json)
+    println("wrote $out")
+    println("MVP target hit@8 >= $MIN_HIT_AT_8: ${if (report.retrievalHitAt8 >= MIN_HIT_AT_8) "ok" else "not yet"}")
+    val citationOk = report.citationAccuracy >= MIN_CITATION_ACCURACY
+    println("MVP target citation >= $MIN_CITATION_ACCURACY: ${if (citationOk) "ok" else "not yet"}")
+}
+
+private fun gate(
+    report: Report,
+    path: String,
+    tolerance: Double,
+): List<String> {
+    val baseline = File(path).takeIf { it.exists() }?.let { Json.decodeFromString<Report>(it.readText()) }
+    val result = compareWithBaseline(report, baseline, path, tolerance)
+    result.notes.forEach { println("NOTE: $it") }
+    // Both ratchets read only git history, so the fake run in CI also guards the real baseline.
+    return result.failures + ratchet(FAKE_BASELINE) + ratchet(REAL_BASELINE)
+}
