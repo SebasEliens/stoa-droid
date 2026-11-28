@@ -87,18 +87,43 @@ private suspend fun Tally.run(
     println("${if (hit) "hit " else "MISS"} $good/${quotes.size} cited [$cited]  ${case.q}")
 }
 
-/** CI gate: no metric may drop below the committed baseline. MVP thresholds are targets, only reported. */
+const val FAKE_BASELINE = "metrics/eval.json"
+const val REAL_BASELINE = "metrics/eval-real.json"
+
+/**
+ * No metric may drop below the committed baseline by more than [tolerance]. MVP thresholds are targets, only
+ * reported. The fake eval allows no drop; the real eval allows one case's worth (1/cases).
+ */
 internal fun regressions(
     report: Report,
     base: Report,
+    tolerance: Double = 0.0,
 ): List<String> =
     listOf(
         Triple("retrievalHitAt8", base.retrievalHitAt8, report.retrievalHitAt8),
         Triple("citationAccuracy", base.citationAccuracy, report.citationAccuracy),
         Triple("quoteCoverage", base.quoteCoverage, report.quoteCoverage),
         Triple("exactQuoteRate", base.exactQuoteRate, report.exactQuoteRate),
-    ).filter { (_, was, now) -> now < was - 1e-9 }
+    ).filter { (_, was, now) -> now < was - tolerance - 1e-9 }
         .map { (name, was, now) -> "$name dropped $was -> $now" }
+
+data class GateResult(
+    val failures: List<String>,
+    val notes: List<String> = emptyList(),
+)
+
+/** Compares a run with the baseline at [path]. No baseline yet passes, with a note. */
+fun compareWithBaseline(
+    report: Report,
+    baseline: Report?,
+    path: String,
+    tolerance: Double,
+): GateResult =
+    if (baseline == null) {
+        GateResult(emptyList(), listOf("no baseline at $path yet, nothing to compare; the owner approves the first"))
+    } else {
+        GateResult(regressions(report, baseline, tolerance).map { "$it (baseline $path, tolerance $tolerance)" })
+    }
 
 data class BaselineVersion(
     val commit: String,
@@ -106,15 +131,18 @@ data class BaselineVersion(
     val report: Report,
 )
 
-/** Each version of metrics/eval.json (oldest first) may not lower a metric or the case count without a trailer. */
-fun ratchetViolations(history: List<BaselineVersion>): List<String> =
+/** Each version of a baseline (oldest first) may not lower a metric or the case count without a trailer. */
+fun ratchetViolations(
+    history: List<BaselineVersion>,
+    path: String = FAKE_BASELINE,
+): List<String> =
     history.zipWithNext().flatMap { (older, newer) ->
         if (newer.message.lines().any { it.startsWith("Baseline-lowered:") }) return@flatMap emptyList()
         val (was, now) = older.report.cases to newer.report.cases
         val drops =
             regressions(newer.report, older.report) + listOfNotNull("cases dropped $was -> $now".takeIf { now < was })
         drops.map {
-            "metrics/eval.json at ${newer.commit}: $it (if deliberate, add a 'Baseline-lowered: <reason>' trailer)"
+            "$path at ${newer.commit}: $it (if deliberate, add a 'Baseline-lowered: <reason>' trailer)"
         }
     }
 
@@ -140,6 +168,13 @@ private fun baselineHistory(path: String): List<BaselineVersion>? =
         committed + BaselineVersion("working tree", "", Json.decodeFromString(File(path).readText()))
     }
 
+private fun ratchet(path: String): List<String> {
+    if (!File(path).exists()) return emptyList()
+    val history = baselineHistory(path)
+    if (history == null) System.err.println("WARN: git history unavailable or shallow, $path ratchet skipped")
+    return history?.let { ratchetViolations(it, path) }.orEmpty()
+}
+
 fun main(args: Array<String>): Unit =
     runBlocking {
         val modelPath = args.indexOf("--real").takeIf { it >= 0 }?.let { args[it + 1] }
@@ -147,31 +182,29 @@ fun main(args: Array<String>): Unit =
         val cases =
             File("eval/golden.jsonl").readLines().filter { it.isNotBlank() }.map { Json.decodeFromString<Case>(it) }
         val retriever = Retriever(corpus)
-        val llm = modelPath?.let { LiteRtLlm(it, Backend.CPU()) } ?: scriptedLlm()
+        val llm = modelPath?.let { LiteRtLlm(it, Backend.CPU(), sampler = LiteRtLlm.GREEDY) } ?: scriptedLlm()
         val tally = Tally()
         cases.forEach { tally.run(it, retriever, AnswerPipeline(retriever, llm)) }
         llm.close()
 
-        val report = tally.report(if (modelPath == null) "fake" else "real:${File(modelPath).name}", cases.size)
+        val real = modelPath != null
+        val report = tally.report(if (real) "real:${File(modelPath).name}" else "fake", cases.size)
         val json = Json { prettyPrint = true }.encodeToString(Report.serializer(), report)
+        val out = if (real) "build/reports/eval-real.json" else "build/reports/eval.json"
         File("build/reports").mkdirs()
-        File("build/reports/eval.json").writeText(json + "\n")
+        File(out).writeText(json + "\n")
         println(json)
+        println("wrote $out")
         println("MVP target hit@8 >= $MIN_HIT_AT_8: ${if (report.retrievalHitAt8 >= MIN_HIT_AT_8) "ok" else "not yet"}")
         val citationOk = report.citationAccuracy >= MIN_CITATION_ACCURACY
         println("MVP target citation >= $MIN_CITATION_ACCURACY: ${if (citationOk) "ok" else "not yet"}")
 
-        val baseline = File("metrics/eval.json").takeIf { modelPath == null && it.exists() }
-        val failures = mutableListOf<String>()
-        if (baseline != null) {
-            failures += regressions(report, Json.decodeFromString(baseline.readText()))
-            val history = baselineHistory(baseline.path)
-            if (history == null) {
-                System.err.println("WARN: git history unavailable or shallow, baseline ratchet skipped")
-            } else {
-                failures += ratchetViolations(history)
-            }
-        }
+        val path = if (real) REAL_BASELINE else FAKE_BASELINE
+        val baseline = File(path).takeIf { it.exists() }?.let { Json.decodeFromString<Report>(it.readText()) }
+        val gate = compareWithBaseline(report, baseline, path, if (real) 1.0 / cases.size else 0.0)
+        gate.notes.forEach { println("NOTE: $it") }
+        // Both ratchets read only git history, so the fake run in CI also guards the real baseline.
+        val failures = gate.failures + ratchet(FAKE_BASELINE) + ratchet(REAL_BASELINE)
         failures.forEach { System.err.println("FAIL: $it") }
         exitProcess(if (failures.isEmpty()) 0 else 1)
     }
