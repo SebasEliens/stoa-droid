@@ -28,3 +28,6 @@ Two gates, same golden set, same ratchet:
    (`cp build/reports/eval.json metrics/eval.json`, or `eval-real.json` for the real run) and commit it with the
    change. A new or raised real baseline is the owner's call: say so in the PR. Never lower a baseline or edit
    `eval/golden.jsonl` to make a change pass; golden-set edits are their own commit with a reason.
+
+`eval/golden.jsonl` is owner-only (a hook blocks Edit/Write on it). To add a case, propose it in chat as a JSON
+line in the file's format (`{"q": "...", "expect": ["Enchiridion 1"]}`); only the owner adds it.

@@ -24,6 +24,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    // A new lint warning fails `check`. Existing ones live in lint-baseline.xml, which only shrinks.
+    lint {
+        warningsAsErrors = true
+        baseline = file("lint-baseline.xml")
+    }
+
     // Robolectric runs the real screen on the JVM and needs the merged assets (the corpus).
     testOptions.unitTests.isIncludeAndroidResources = true
 
@@ -33,6 +39,9 @@ android {
         .assets.directories
         .add(rootProject.file("corpus").path)
 }
+
+// S001-6 reads the approved permission list; a change to it must rerun the tests.
+tasks.withType<Test>().configureEach { inputs.file("permissions.yaml") }
 
 dependencies {
     implementation(project(":core:rag"))

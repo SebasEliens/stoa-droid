@@ -41,8 +41,10 @@ Needs JDK 21 (Gradle selects it via `gradle/gradle-daemon-jvm.properties`) and t
   Change `Prompts` and `parse` together.
 - **Never commit model weights** (`*.litertlm`, `*.task`, `*.tflite`, `*.onnx`, `*.gguf`) or any file over 20 MB.
   Models live outside the repo; on the phone in `/sdcard/Android/data/dev.stoa.droid/files/models/`.
+- **Permissions** are pinned in `app/permissions.yaml` (S001-6 enforces it); the owner approves each entry.
 - Keep `core:*` free of Android dependencies so tests and eval run on the JVM.
 - UI work and tests use `FakeLlm`. Only the app at runtime, `eval -Preal` and the benchmark load real weights.
+- `eval/golden.jsonl` is owner-only (hook-enforced; a Bash write gets past the hook, and the reviewer flags it).
 - No DI framework, Room or Navigation until a feature needs them. Versions live only in `gradle/libs.versions.toml`.
 
 ## Development loop: specify, implement, validate
@@ -59,6 +61,8 @@ Every feature and bug fix follows the `spec` skill (`.agents/skills/spec/SKILL.m
    metric may drop below `metrics/eval.json`; when one improves, copy `build/reports/eval.json` over it in the
    same commit. Never lower the baseline or edit `eval/golden.jsonl` just to pass. A commit that lowers
    `metrics/eval.json` or its case count needs a `Baseline-lowered: <reason>` trailer.
+
+Before every PR, the `reviewer` subagent reviews the branch against its spec with fresh context.
 
 Not covered by validate, so run them or say they were not run: `scripts/bench.sh` on the phone for model,
 prompt-length or performance changes, and the eval with `-Preal` for prompt changes.

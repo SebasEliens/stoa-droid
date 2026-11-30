@@ -93,23 +93,23 @@ you, and with teaching. Implement and validate then run without new design choic
 
 Already built in the working tree (eval ratchet, `S001-6`). This PR widens `S001-6` from "no INTERNET" to an allowlist.
 
-- [ ] Depends on: V0.
-- [ ] Files: `tools/eval/**`, `.github/workflows/ci.yml`, `AGENTS.md`, `specs/001-ask-the-stoics.md`,
+- [x] Depends on: V0.
+- [x] Files: `tools/eval/**`, `.github/workflows/ci.yml`, `AGENTS.md`, `specs/001-ask-the-stoics.md`,
       `app/src/test/.../PermissionsTest.kt`.
-- [ ] Change: `S001-6` reads "the requested permissions are exactly the approved list, and INTERNET is never on it".
+- [x] Change: `S001-6` reads "the requested permissions are exactly the approved list, and INTERNET is never on it".
       The approved list today is what LiteRT and WorkManager add: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`,
       `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `<app>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
       Each entry names the library that adds it and why it is accepted. If you approve D002-9, the list lives in
       `app/permissions.yaml`, so the living doc shows exactly what the test enforces.
-- [ ] Result: a dependency bump that adds a permission fails CI until you add it to the list.
-- [ ] Verify (unit): adding INTERNET to the manifest fails; adding any other permission fails; today's manifest passes.
+- [x] Result: a dependency bump that adds a permission fails CI until you add it to the list.
+- [x] Verify (unit): adding INTERNET to the manifest fails; adding any other permission fails; today's manifest passes.
       Ratchet: lowering `metrics/eval.json` fails and names the commit. Corrupt baseline fails. Both already shown once.
 
 ## V3: agents cannot edit the golden set
 
-- [ ] Depends on: V0.
-- [ ] Files: `scripts/protect-golden.sh` (new), `.claude/settings.json`, `.agents/skills/eval/SKILL.md`, `AGENTS.md`.
-- [ ] Change: a `PreToolUse` hook on `Edit|Write` refuses `eval/golden.jsonl` with "propose the case in chat; the
+- [x] Depends on: V0.
+- [x] Files: `scripts/protect-golden.sh` (new), `.claude/settings.json`, `.agents/skills/eval/SKILL.md`, `AGENTS.md`.
+- [x] Change: a `PreToolUse` hook on `Edit|Write` refuses `eval/golden.jsonl` with "propose the case in chat; the
       owner adds it". The eval skill says the same.
 - [ ] Result: an agent can suggest golden cases but cannot write them.
 - [ ] Verify (live): in a Claude session, ask it to add a case; the hook blocks the edit. Known gap: a write through
@@ -117,15 +117,15 @@ Already built in the working tree (eval ratchet, `S001-6`). This PR widens `S001
 
 ## V4: reviewer subagent and strict lint
 
-- [ ] Depends on: V0.
-- [ ] Files: `.agents/agents/reviewer.md` (new), `.claude/agents` symlink, `.agents/skills/spec/SKILL.md`,
+- [x] Depends on: V0.
+- [x] Files: `.agents/agents/reviewer.md` (new), `.claude/agents` symlink, `.agents/skills/spec/SKILL.md`,
       `app/build.gradle.kts`, `app/lint-baseline.xml` (new, if there are existing warnings).
-- [ ] Change: a read-only reviewer, run with fresh context, that checks the branch diff against its spec. It reports
+- [x] Change: a read-only reviewer, run with fresh context, that checks the branch diff against its spec. It reports
       only these: code that departs from a `D` row in the spec; a spec example without a test; network use; inference or file I/O on the main thread; an `Llm` or
       `Engine` that is never closed; exact-text asserts on model output; diffs to `eval/golden.jsonl`, `metrics/`,
       or to a removed or weakened test (`QuotesTest` above all). The spec skill runs it before a PR.
       Android lint gets `warningsAsErrors = true`. Existing warnings go into a lint baseline that only shrinks.
-- [ ] Result: every PR has one fresh-context review, and a new lint warning fails `check`.
+- [x] Result: every PR has one fresh-context review, and a new lint warning fails `check`.
 - [ ] Verify (live): run the reviewer on a planted branch, a commit that drops `.use {}` in `LiteRtLlm` and deletes a
       test; it must name both with file and line. Lint: a planted warning fails `./gradlew :app:lint`.
 
