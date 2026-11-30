@@ -1,0 +1,8 @@
+{
+    "mode": "real:gemma3-1b-it-int4.litertlm",
+    "cases": 20,
+    "retrievalHitAt8": 0.8,
+    "citationAccuracy": 0.0,
+    "quoteCoverage": 0.05,
+    "exactQuoteRate": 0.006993006993006993
+}

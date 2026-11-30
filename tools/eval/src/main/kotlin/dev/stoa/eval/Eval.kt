@@ -87,59 +87,6 @@ private suspend fun Tally.run(
     println("${if (hit) "hit " else "MISS"} $good/${quotes.size} cited [$cited]  ${case.q}")
 }
 
-/** CI gate: no metric may drop below the committed baseline. MVP thresholds are targets, only reported. */
-internal fun regressions(
-    report: Report,
-    base: Report,
-): List<String> =
-    listOf(
-        Triple("retrievalHitAt8", base.retrievalHitAt8, report.retrievalHitAt8),
-        Triple("citationAccuracy", base.citationAccuracy, report.citationAccuracy),
-        Triple("quoteCoverage", base.quoteCoverage, report.quoteCoverage),
-        Triple("exactQuoteRate", base.exactQuoteRate, report.exactQuoteRate),
-    ).filter { (_, was, now) -> now < was - 1e-9 }
-        .map { (name, was, now) -> "$name dropped $was -> $now" }
-
-data class BaselineVersion(
-    val commit: String,
-    val message: String,
-    val report: Report,
-)
-
-/** Each version of metrics/eval.json (oldest first) may not lower a metric or the case count without a trailer. */
-fun ratchetViolations(history: List<BaselineVersion>): List<String> =
-    history.zipWithNext().flatMap { (older, newer) ->
-        if (newer.message.lines().any { it.startsWith("Baseline-lowered:") }) return@flatMap emptyList()
-        val (was, now) = older.report.cases to newer.report.cases
-        val drops =
-            regressions(newer.report, older.report) + listOfNotNull("cases dropped $was -> $now".takeIf { now < was })
-        drops.map {
-            "metrics/eval.json at ${newer.commit}: $it (if deliberate, add a 'Baseline-lowered: <reason>' trailer)"
-        }
-    }
-
-private fun git(vararg args: String): String {
-    val p = ProcessBuilder("git", *args).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-    val out = p.inputStream.bufferedReader().readText()
-    check(p.waitFor() == 0) { "git ${args.first()} failed" }
-    return out
-}
-
-/** Null only without git or in a shallow clone; an unreadable version throws, so the gate fails closed. */
-private fun baselineHistory(path: String): List<BaselineVersion>? =
-    runCatching { git("rev-parse", "--is-shallow-repository").trim() }.getOrNull()?.takeIf { it == "false" }?.let {
-        val shas = git("log", "--reverse", "--format=%H", "--", path).lines().filter { it.isNotBlank() }
-        val committed =
-            shas.map { sha ->
-                BaselineVersion(
-                    sha.take(12),
-                    git("log", "-1", "--format=%B", sha),
-                    Json.decodeFromString(git("show", "$sha:$path")),
-                )
-            }
-        committed + BaselineVersion("working tree", "", Json.decodeFromString(File(path).readText()))
-    }
-
 fun main(args: Array<String>): Unit =
     runBlocking {
         val modelPath = args.indexOf("--real").takeIf { it >= 0 }?.let { args[it + 1] }
@@ -147,31 +94,29 @@ fun main(args: Array<String>): Unit =
         val cases =
             File("eval/golden.jsonl").readLines().filter { it.isNotBlank() }.map { Json.decodeFromString<Case>(it) }
         val retriever = Retriever(corpus)
-        val llm = modelPath?.let { LiteRtLlm(it, Backend.CPU()) } ?: scriptedLlm()
+        val llm = modelPath?.let { LiteRtLlm(it, Backend.CPU(), sampler = LiteRtLlm.GREEDY) } ?: scriptedLlm()
         val tally = Tally()
         cases.forEach { tally.run(it, retriever, AnswerPipeline(retriever, llm)) }
         llm.close()
 
-        val report = tally.report(if (modelPath == null) "fake" else "real:${File(modelPath).name}", cases.size)
-        val json = Json { prettyPrint = true }.encodeToString(Report.serializer(), report)
-        File("build/reports").mkdirs()
-        File("build/reports/eval.json").writeText(json + "\n")
-        println(json)
-        println("MVP target hit@8 >= $MIN_HIT_AT_8: ${if (report.retrievalHitAt8 >= MIN_HIT_AT_8) "ok" else "not yet"}")
-        val citationOk = report.citationAccuracy >= MIN_CITATION_ACCURACY
-        println("MVP target citation >= $MIN_CITATION_ACCURACY: ${if (citationOk) "ok" else "not yet"}")
-
-        val baseline = File("metrics/eval.json").takeIf { modelPath == null && it.exists() }
-        val failures = mutableListOf<String>()
-        if (baseline != null) {
-            failures += regressions(report, Json.decodeFromString(baseline.readText()))
-            val history = baselineHistory(baseline.path)
-            if (history == null) {
-                System.err.println("WARN: git history unavailable or shallow, baseline ratchet skipped")
-            } else {
-                failures += ratchetViolations(history)
-            }
-        }
+        val real = modelPath != null
+        val report = tally.report(if (real) "real:${File(modelPath).name}" else "fake", cases.size)
+        write(report, if (real) "build/reports/eval-real.json" else "build/reports/eval.json")
+        val failures = gate(report, if (real) REAL_BASELINE else FAKE_BASELINE, if (real) 1.0 / cases.size else 0.0)
         failures.forEach { System.err.println("FAIL: $it") }
         exitProcess(if (failures.isEmpty()) 0 else 1)
     }
+
+private fun write(
+    report: Report,
+    out: String,
+) {
+    val json = Json { prettyPrint = true }.encodeToString(Report.serializer(), report)
+    File(out).parentFile.mkdirs()
+    File(out).writeText(json + "\n")
+    println(json)
+    println("wrote $out")
+    println("MVP target hit@8 >= $MIN_HIT_AT_8: ${if (report.retrievalHitAt8 >= MIN_HIT_AT_8) "ok" else "not yet"}")
+    val citationOk = report.citationAccuracy >= MIN_CITATION_ACCURACY
+    println("MVP target citation >= $MIN_CITATION_ACCURACY: ${if (citationOk) "ok" else "not yet"}")
+}
