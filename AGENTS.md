@@ -15,6 +15,7 @@ Target: Fairphone (Gen 6), minSdk 33. Voice (whisper.cpp + local TTS) comes late
 | Real-model gate (greedy, JDK 25+; vs `metrics/eval-real.json`, max drop 1/cases) | `./gradlew :tools:eval:run -Preal=/path/model.litertlm [-PrealJdk=27]` |
 | Living docs site into `build/site/` (validate runs it; Pages deploys it from `main`) | `./gradlew :tools:docs:run` |
 | Device benchmark (phone on USB) | `scripts/bench.sh /path/model.litertlm [gpu\|cpu]` |
+| Device journey tests, FakeLlm (phone on USB) | `scripts/device-check.sh` |
 | Format | `./gradlew ktlintFormat` |
 | Install on phone | `./gradlew :app:installDebug` |
 
