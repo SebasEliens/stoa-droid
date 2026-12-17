@@ -1,6 +1,7 @@
 package dev.stoa.droid
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -66,10 +67,11 @@ class DesignScreensTest {
         launchApp()
         compose.ask("Someone insulted me. How should I respond?")
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("source")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasTestTag("source"))[0].performClick()
-        compose.awaitText("Rank 1 of")
+        // Rank 2 is Letter 7.5, a long passage: the buttons must stay on screen below it.
+        compose.onAllNodes(hasTestTag("source"))[1].performClick()
+        compose.awaitText("Rank 2 of")
         compose.onNodeWithTag("sheet-passage").assertExists()
-        compose.tap("Read in context")
+        compose.onNodeWithText("Read in context").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("reader")).fetchSemanticsNodes().isNotEmpty() }
     }
 

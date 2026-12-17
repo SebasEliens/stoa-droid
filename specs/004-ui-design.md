@@ -1,6 +1,6 @@
 # 004 The mocked-up UI, built
 
-Status: approved
+Status: implemented
 
 ## Goal
 
