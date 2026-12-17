@@ -12,7 +12,8 @@ Target: Fairphone (Gen 6), minSdk 33. Voice (whisper.cpp + local TTS) comes late
 | Unit + UI tests | `./gradlew test` |
 | Lint + unit tests | `./gradlew check` |
 | Eval: golden set, fake LLM (CI runs this) | `./gradlew :tools:eval:run` |
-| Eval with a real model on this machine | `./gradlew :tools:eval:run -Preal=/path/model.litertlm` |
+| Real-model gate (greedy, JDK 25+; vs `metrics/eval-real.json`, max drop 1/cases) | `./gradlew :tools:eval:run -Preal=/path/model.litertlm [-PrealJdk=27]` |
+| Living docs site into `build/site/` (validate runs it; Pages deploys it from `main`) | `./gradlew :tools:docs:run` |
 | Device benchmark (phone on USB) | `scripts/bench.sh /path/model.litertlm [gpu\|cpu]` |
 | Format | `./gradlew ktlintFormat` |
 | Install on phone | `./gradlew :app:installDebug` |
@@ -27,6 +28,8 @@ Needs JDK 21 (Gradle selects it via `gradle/gradle-daemon-jvm.properties`) and t
   `litertlm-android` (same classes). Pure JVM.
 - `core:rag`: `Retriever` (BM25), `Prompts`, quote verification (`findExcerpt`, `parse`), `AnswerPipeline`. Pure JVM.
 - `tools:eval`: golden-set eval on the desktop JVM. Cases in `eval/golden.jsonl`, baseline in `metrics/eval.json`.
+- `tools:docs`: builds the living docs (spec 002) from `docs/timeline.yaml`, `specs/`, `app/permissions.yaml`,
+  `metrics/bench-fairphone.json`, `docs/mockups/` and `docs/fonts/` only. Plain HTML, no third-party requests.
 - `app`: Compose UI, `ChatViewModel`, manual DI in `StoaApp.kt`; debug-only `BenchActivity` for `scripts/bench.sh`.
   `app/src/test`: Robolectric tests that drive the real screen on the JVM.
 - `specs/`: one file per feature, with acceptance examples `SNNN-n`.
@@ -52,10 +55,12 @@ Needs JDK 21 (Gradle selects it via `gradle/gradle-daemon-jvm.properties`) and t
 Every feature and bug fix follows the `spec` skill (`.agents/skills/spec/SKILL.md`):
 
 1. **Specify** is the design review: in `specs/NNN-*.md`, acceptance examples `SNNN-n`, the edge cases, the
-   device questions and a decision row `DNNN-n` per design choice. You explain and recommend; the owner chooses.
-   `Status: draft` until the owner OKs it, then `approved`.
-2. **Implement**: a test named after each example id, seen failing first; then the code. Never add or change a
-   `D` row: a new design question becomes an `open` row, then stop and report it.
+   device questions and a decision row `DNNN-n` per design choice. You recommend; the owner chooses, or
+   delegates: when the owner says to build something, take your recommendation for each row, mark it
+   `(agent, <date>)`, set `approved` and go on. The owner can overturn any agent row later.
+2. **Implement**: a test named after each example id, seen failing first; then the code. Never change an owner
+   `D` row. A new design question becomes a new row decided `(agent, <date>)` with your recommendation, listed
+   in the PR body; stop only when it would overturn an owner row or the quote rule.
 3. **Validate**: `scripts/validate.sh` checks for model files, spec examples have tests and `D` rows are decided
    and verifiable, then runs ktlint, detekt, Android lint, unit tests, Robolectric UI tests and the eval. No
    metric may drop below `metrics/eval.json`; when one improves, copy `build/reports/eval.json` over it in the
@@ -66,6 +71,11 @@ Before every PR, the `reviewer` subagent reviews the branch against its spec wit
 
 Not covered by validate, so run them or say they were not run: `scripts/bench.sh` on the phone for model,
 prompt-length or performance changes, and the eval with `-Preal` for prompt changes.
+
+**Merge on green** (owner, 2026-12-17). Once validate passes and the `reviewer` has no unanswered findings, open
+the PR and run `gh pr merge --auto --squash --delete-branch`: it merges when the required `check` job is green.
+CI has no phone and no model, so the PR body says which of bench, `-Preal` eval and device checks ran, and
+their results. Never merge past a red check, and never with `--admin`.
 
 ## MVP is done when
 

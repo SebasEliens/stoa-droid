@@ -55,15 +55,15 @@ for spec in specs/*.md; do
     done
     [[ -n $choice ]] || { echo "$spec $id: choice is empty" >&2; bad=1; }
     if ! is_draft "$spec" && [[ ${choice//\*/} == open* ]]; then
-      echo "$spec $id: still open in a spec that is not draft; the owner decides it first" >&2
+      echo "$spec $id: still open in a spec that is not draft; decide it first (owner, or agent when delegated)" >&2
       bad=1
     fi
   done < <(grep -E '^\| D[0-9]{3}-[0-9]+ ' "$spec" || true)
 done
 ((bad == 0))
 
-echo "== lint, unit and UI tests, eval"
-./gradlew -q check :tools:eval:run
+echo "== lint, unit and UI tests, eval, docs site"
+./gradlew -q check :tools:eval:run :tools:docs:run
 
 fingerprint >"$stamp"
 echo "validate: passed"
