@@ -1,6 +1,10 @@
 naming:
   FunctionNaming:
     ignoreAnnotated: ["Composable"]
+complexity:
+  LongParameterList:
+    # Compose screens take state and callbacks as parameters (state hoisting).
+    ignoreAnnotated: ["Composable"]
 style:
   MagicNumber:
     active: false
