@@ -19,7 +19,7 @@ Chat history across restarts, conversation memory in prompts, model download, vo
 | S001-2 | a question no passage matches ("smarth phones") | the user asks | a plain reply, never an error |
 | S001-3 | the model misquotes, or cites a passage it was not given | the answer is shown | that quote is dropped; every quote shown is a verbatim slice of a retrieved passage |
 | S001-4 | any question and any model output (empty, garbage, only bad quotes) | the answer completes | there is always a non-empty reply and nothing crashes |
-| S001-5 | only one philosopher is selected | the user taps it | it stays selected |
+| S001-5 | the picker "Who will you ask?" | the user picks any persona | exactly one persona is chosen, and the chat answers from its authors (changed by D004-2) |
 | S001-6 | the installed app | its requested permissions are read | they are exactly the approved list in `app/permissions.yaml`, and android.permission.INTERNET is never among them |
 
 ## Edge cases

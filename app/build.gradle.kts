@@ -30,6 +30,8 @@ android {
     lint {
         warningsAsErrors = true
         baseline = file("lint-baseline.xml")
+        // These fire when upstream ships a release, so they fail `main` without any code change.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
 
     // Robolectric runs the real screen on the JVM and needs the merged assets (the corpus).

@@ -1,27 +1,33 @@
 package dev.stoa.droid
 
+import android.content.Context
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.edit
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import dev.stoa.data.Corpus
 import dev.stoa.data.Passage
+import dev.stoa.droid.ui.QUOTE_CITE
+import dev.stoa.droid.ui.QUOTE_TEXT
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,7 +39,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DeviceJourneyTest {
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createEmptyComposeRule()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
@@ -42,10 +48,24 @@ class DeviceJourneyTest {
             .open("passages.jsonl")
             .use(Corpus::load)
 
+    private val prefs =
+        instrumentation.targetContext.getSharedPreferences(AppContainer.PREFS, Context.MODE_PRIVATE)
+    private val setupDoneBefore = prefs.getBoolean(AppContainer.SETUP_DONE, false)
+    private lateinit var app: ActivityScenario<MainActivity>
+
+    /** Opens the chat directly; the phone's own "setup finished" flag is put back afterwards. */
+    @Before
+    fun openChat() {
+        prefs.edit { putBoolean(AppContainer.SETUP_DONE, true) }
+        app = ActivityScenario.launch(MainActivity::class.java)
+    }
+
     @After
-    fun restoreRotation() {
+    fun restore() {
+        app.close()
         device.setOrientationNatural()
         device.unfreezeRotation()
+        prefs.edit(commit = true) { putBoolean(AppContainer.SETUP_DONE, setupDoneBefore) }
     }
 
     @Test
@@ -78,33 +98,31 @@ class DeviceJourneyTest {
     }
 
     private fun askAndAwaitAnswer(question: String) {
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         val input = compose.onNode(hasSetTextAction())
         input.performTextInput(question)
-        compose.onNodeWithText("Ask").performClick()
-        // The Ask button is enabled only with a draft and no answer streaming: type one, wait, clear it.
+        compose.onNode(hasContentDescription("Send")).performClick()
+        // Send is enabled only with a draft and no answer streaming: type one, wait, clear it.
         input.performTextInput("draft")
         compose.waitUntil(TIMEOUT_MS) {
-            compose.onAllNodes(hasText("Ask") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription("Send") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         input.performTextClearance()
     }
 
-    /** Checks every quote card against the corpus passage its label names; returns (label, quote) pairs. */
+    /** Checks every quote card against the corpus passage its source line names; returns (label, quote) pairs. */
     private fun assertQuoteCardsVerbatim(): List<Pair<String, String>> {
-        val quotes = compose.onAllNodes(isQuote, useUnmergedTree = true).fetchSemanticsNodes()
+        val quotes = compose.onAllNodesWithTag(QUOTE_TEXT, useUnmergedTree = true).fetchSemanticsNodes()
+        val labels = compose.onAllNodesWithTag(QUOTE_CITE, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue("no quote card shown", quotes.isNotEmpty())
-        return quotes.map { node ->
-            val quote = node.text().removePrefix("“").removeSuffix("”")
-            val label =
-                node.parent
-                    ?.children
-                    ?.map { it.text() }
-                    ?.single { it != node.text() }
-            assertNotNull("quote card without a label: $quote", label)
+        assertEquals("every quote card has a source line", quotes.size, labels.size)
+        return quotes.zip(labels).map { (q, l) ->
+            val quote = q.text()
+            val label = l.text()
             val passage = corpus.passages.singleOrNull { it.label() == label }
             assertNotNull("label '$label' names no passage in the corpus", passage)
             assertTrue("quote is not verbatim in ${passage!!.id}: $quote", quote in passage.text)
-            label!! to quote
+            label to quote
         }
     }
 
@@ -113,15 +131,11 @@ class DeviceJourneyTest {
             assertTrue("error shown", it.isEmpty())
         }
 
-    private fun Passage.label() = "${philosopher.displayName}, $ref (tr. $translator)"
+    private fun Passage.label() = "${philosopher.displayName}, $ref · tr. $translator"
 
     private companion object {
         const val QUESTION = "Someone insulted me. How should I respond?"
         const val TIMEOUT_MS = 10_000L
-        val isQuote =
-            SemanticsMatcher("is a quote card's text") {
-                it.text().startsWith("“") && it.text().endsWith("”")
-            }
     }
 }
 

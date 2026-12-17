@@ -3,6 +3,7 @@ package dev.stoa.droid
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.google.ai.edge.litertlm.Backend
 import dev.stoa.data.Corpus
 import dev.stoa.llm.LiteRtLlm
@@ -21,14 +22,20 @@ open class StoaApp : Application() {
 /**
  * Manual DI. The model is the first `*.litertlm` in the app's external `models/` dir (see scripts/bench.sh),
  * unless [llmOverride] is given.
+ * Every lazy value here does I/O on first use: touch them off the main thread.
  */
 class AppContainer(
-    context: Context,
+    private val context: Context,
     private val llmOverride: Llm? = null,
 ) {
-    private val retriever by lazy { Retriever(context.assets.open("passages.jsonl").use(Corpus::load)) }
-    private val modelFile =
+    val corpus by lazy { context.assets.open("passages.jsonl").use(Corpus::load) }
+    val retriever by lazy { Retriever(corpus) }
+    private val modelFile by lazy {
         context.getExternalFilesDir("models")?.listFiles { f -> f.extension == "litertlm" }?.firstOrNull()
+    }
+
+    /** The installed model's file name, or null in demo mode. */
+    val modelName: String? get() = modelFile?.name
 
     // Loading the model takes seconds: first use happens off the main thread, in ChatViewModel.
     private val llm: Llm by lazy {
@@ -41,7 +48,16 @@ class AppContainer(
     }
     val pipeline by lazy { AnswerPipeline(retriever, llm) }
 
-    private companion object {
-        const val NO_MODEL = "No model on this phone yet, so here is the passage that fits best:"
+    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+
+    /** Whether the first-run setup was finished (D004-4). */
+    var setupDone: Boolean
+        get() = prefs.getBoolean(SETUP_DONE, false)
+        set(value) = prefs.edit { putBoolean(SETUP_DONE, value) }
+
+    companion object {
+        const val PREFS = "stoa"
+        const val SETUP_DONE = "setupDone"
+        private const val NO_MODEL = "No model on this phone yet, so here is the passage that fits best:"
     }
 }
