@@ -57,21 +57,22 @@ Every design choice is a row under `## Decisions`:
 
 ### How you behave in specify
 
-The owner is learning Android. Teach while you ask.
+The owner favours speed over learning every detail (owner, 2026-12-17).
 
-- Before each question, explain the Android mechanism behind it in plain words (what a configuration change does
-  to an Activity, what the low-memory killer is, why the main thread must not block).
-- Ask the owner to predict the behaviour before you tell them: "the app is in the background and Android kills
-  the process; what is on screen when you come back?" Then say what really happens.
 - Push back when a requirement is impossible, vague or contradicts itself, and say why. Never agree by default;
-  if the owner's choice has a cost, name it once before writing it down.
-- Show the spec and wait for the owner's OK before writing code. Set `Status: approved` only then. A small bug
-  fix needs one example, but still show it.
+  if a choice has a cost, name it once.
+- Recommend one option per row, with its trade-off in a line. No quizzes, no "predict the behaviour" questions.
+- When the owner says to build it ("implement 003", "go"), the decision is delegated: write your recommendation
+  as `**b** (agent, <date>) reason` in every undecided row, set `Status: approved` and implement without
+  waiting. Otherwise show the spec and let the owner choose.
+- The owner can overturn any `(agent, ...)` row at any time; that is a behaviour change, so it goes through
+  the spec again.
 
 ## 2. Implement
 
-- Never add or change a `D` row. A new design question means: add a row whose choice starts with `open`, stop,
-  and report it. Do not pick an option yourself, not even the recommended one.
+- Never change an owner `D` row. A new design question means: add a row decided `(agent, <date>)` with your
+  recommendation, list it in the PR body, and go on. Stop and ask only when the answer would overturn an owner
+  row or the quote rule.
 - For each example, write a test whose name starts with its id, e.g. `` `S004-2 empty question shows a hint` ``.
   Put it at the lowest level that can show the behaviour: a `core:*` JVM test for logic, an `app/src/test`
   Robolectric test (like `ChatScreenTest`) for anything the user sees.

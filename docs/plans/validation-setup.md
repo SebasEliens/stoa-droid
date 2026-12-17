@@ -212,6 +212,9 @@ owns the spec until you approve it. It then hands implement and validate to work
 
 ## V10: auto-merge on green CI
 
+- [x] Done early, 17 Dec 2026 (owner): auto-merge on the `check` job alone, for velocity. The `device`, `bench`
+      and `eval-real` checks below are not required yet; PR bodies say which of them ran.
+
 - [ ] Depends on: V9. Needs your go, since it changes GitHub settings.
 - [ ] Problem to solve first: GitHub's CI has no phone and no model, so "green CI" today says nothing about the
       device, the benchmark or the real eval. A PR that touches `app/` or `core:llm` must not merge on unit tests alone.
