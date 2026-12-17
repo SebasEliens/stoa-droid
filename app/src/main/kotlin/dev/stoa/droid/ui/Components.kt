@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -87,6 +88,10 @@ fun SectionLabel(
     fontWeight = FontWeight.SemiBold,
 )
 
+/** Test tags of a quote's verbatim text and its source line (the device journey checks them). */
+const val QUOTE_TEXT = "quote-text"
+const val QUOTE_CITE = "quote-cite"
+
 /** Verbatim corpus text: serif italic with a bronze rule and source line. Never model output. */
 @Composable
 fun QuoteBlock(
@@ -111,13 +116,20 @@ fun QuoteBlock(
         ) {
             Text(
                 text,
+                Modifier.testTag(QUOTE_TEXT),
                 fontFamily = Spectral,
                 fontStyle = FontStyle.Italic,
                 fontSize = if (large) 16.sp else 15.sp,
                 lineHeight = if (large) 23.sp else 22.sp,
             )
             if (cite != null) {
-                Text(cite, color = colors.tertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    cite,
+                    Modifier.testTag(QUOTE_CITE),
+                    color = colors.tertiary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
     }

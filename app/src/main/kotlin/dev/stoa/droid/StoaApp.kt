@@ -12,16 +12,21 @@ import dev.stoa.rag.AnswerPipeline
 import dev.stoa.rag.Retriever
 import dev.stoa.rag.scriptedLlm
 
-class StoaApp : Application() {
-    val container by lazy { AppContainer(this) }
+open class StoaApp : Application() {
+    val container by lazy { createContainer() }
+
+    /** Instrumented tests override this to run the app with a fake model (app/src/androidTest). */
+    protected open fun createContainer() = AppContainer(this)
 }
 
 /**
- * Manual DI. The model is the first `*.litertlm` in the app's external `models/` dir (see scripts/bench.sh).
+ * Manual DI. The model is the first `*.litertlm` in the app's external `models/` dir (see scripts/bench.sh),
+ * unless [llmOverride] is given.
  * Every lazy value here does I/O on first use: touch them off the main thread.
  */
 class AppContainer(
     private val context: Context,
+    private val llmOverride: Llm? = null,
 ) {
     val corpus by lazy { context.assets.open("passages.jsonl").use(Corpus::load) }
     val retriever by lazy { Retriever(corpus) }
@@ -34,6 +39,7 @@ class AppContainer(
 
     // Loading the model takes seconds: first use happens off the main thread, in ChatViewModel.
     private val llm: Llm by lazy {
+        llmOverride?.let { return@lazy it }
         val path = modelFile?.path ?: return@lazy scriptedLlm(NO_MODEL)
         // GPU support varies by phone (and the emulator has none we can use): fall back to CPU.
         runCatching { LiteRtLlm(path, Backend.GPU(), context.cacheDir.path) }
